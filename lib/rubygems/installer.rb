@@ -11,6 +11,7 @@ require_relative "exceptions"
 require_relative "package"
 require_relative "ext"
 require_relative "user_interaction"
+require_relative "attestation"
 
 ##
 # The installer installs the files contained in the .gem into the Gem.home.
@@ -872,6 +873,8 @@ class Gem::Installer
 
     ensure_loadable_spec
 
+    verify_attestations
+
     Gem.ensure_gem_subdirectories gem_home
 
     return true if @force
@@ -879,6 +882,44 @@ class Gem::Installer
     ensure_dependencies_met unless @ignore_dependencies
 
     true
+  end
+
+  ##
+  # Verifies attestations if attestation verification is enabled
+
+  def verify_attestations
+    # Skip attestation verification if force flag is set
+    return if @force
+
+    # Check if attestation is enabled via command-line or config
+    config = Gem.configuration.attestation.dup
+
+    # Command-line option overrides config file
+    if options.key?(:attestation_enabled)
+      config[:enabled] = options[:attestation_enabled]
+    end
+
+    # Apply command-line policy overrides
+    if options[:attestation_policies]
+      config[:providers] ||= []
+      options[:attestation_policies].each do |provider_name, policy_type|
+        provider = config[:providers].find { |p| (p[:name] || p["name"]) == provider_name }
+        if provider
+          provider[:policy] = policy_type
+          provider["policy"] = policy_type
+        else
+          config[:providers] << { name: provider_name, policy: policy_type }
+        end
+      end
+    end
+
+    return unless config && (config[:enabled] || config["enabled"])
+
+    begin
+      Gem::Attestation.verify_package(@package, config)
+    rescue Gem::Attestation::VerificationError => e
+      raise Gem::InstallError, "Attestation verification failed for #{spec.full_name}:\n#{e.message}"
+    end
   end
 
   ##

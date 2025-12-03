@@ -49,6 +49,7 @@ class Gem::ConfigFile
   DEFAULT_IPV4_FALLBACK_ENABLED = false
   # TODO: Use false as default value for this option in RubyGems 4.0
   DEFAULT_INSTALL_EXTENSION_IN_LIB = true
+  DEFAULT_ATTESTATION = { enabled: false, providers: [] }.freeze
 
   ##
   # For Ruby packagers to set configuration defaults.  Set in
@@ -161,6 +162,11 @@ class Gem::ConfigFile
   attr_reader :ssl_client_cert
 
   ##
+  # Attestation configuration (hash with :enabled and :providers keys)
+
+  attr_accessor :attestation
+
+  ##
   # Create the config file object.  +args+ is the list of arguments
   # from the command line.
   #
@@ -192,6 +198,7 @@ class Gem::ConfigFile
     @cert_expiration_length_days = DEFAULT_CERT_EXPIRATION_LENGTH_DAYS
     @install_extension_in_lib = DEFAULT_INSTALL_EXTENSION_IN_LIB
     @ipv4_fallback_enabled = ENV["IPV4_FALLBACK_ENABLED"] == "true" || DEFAULT_IPV4_FALLBACK_ENABLED
+    @attestation = DEFAULT_ATTESTATION.dup
 
     operating_system_config = Marshal.load Marshal.dump(OPERATING_SYSTEM_DEFAULTS)
     platform_config = Marshal.load Marshal.dump(PLATFORM_DEFAULTS)
@@ -214,7 +221,7 @@ class Gem::ConfigFile
       # gemhome and gempath are not working with symbol keys
       if %w[backtrace bulk_threshold verbose update_sources cert_expiration_length_days
             install_extension_in_lib ipv4_fallback_enabled sources disable_default_gem_server
-            ssl_verify_mode ssl_ca_cert ssl_client_cert].include?(k)
+            ssl_verify_mode ssl_ca_cert ssl_client_cert attestation].include?(k)
         k.to_sym
       else
         k
@@ -238,6 +245,7 @@ class Gem::ConfigFile
     @ssl_verify_mode             = @hash[:ssl_verify_mode]             if @hash.key? :ssl_verify_mode
     @ssl_ca_cert                 = @hash[:ssl_ca_cert]                 if @hash.key? :ssl_ca_cert
     @ssl_client_cert             = @hash[:ssl_client_cert]             if @hash.key? :ssl_client_cert
+    @attestation                 = @hash[:attestation]                 if @hash.key? :attestation
 
     @api_keys         = nil
     @rubygems_api_key = nil

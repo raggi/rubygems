@@ -24,6 +24,8 @@ module Bundler
       :sources
     )
 
+    attr_accessor :attestation_providers
+
     # Given a gemfile and lockfile creates a Bundler definition
     #
     # @param gemfile [Pathname] Path to Gemfile
@@ -88,6 +90,7 @@ module Bundler
       @specs           = nil
       @ruby_version    = ruby_version
       @gemfiles        = gemfiles
+      @attestation_providers = []
 
       @lockfile               = lockfile
       @lockfile_contents      = String.new
@@ -1226,7 +1229,7 @@ module Bundler
     end
 
     def new_resolver(base)
-      Resolver.new(base, gem_version_promoter, @most_specific_locked_platform)
+      Resolver.new(base, gem_version_promoter, @most_specific_locked_platform, definition: self)
     end
   end
 end

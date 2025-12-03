@@ -39,6 +39,7 @@ module Bundler
       silence_root_warning
       update_requires_all_flag
       verbose
+      attestation_enabled
     ].freeze
 
     NUMBER_KEYS = %w[
@@ -72,6 +73,7 @@ module Bundler
       system_bindir
       trust-policy
       version
+      attestation_policy
     ].freeze
 
     DEFAULT_CONFIG = {

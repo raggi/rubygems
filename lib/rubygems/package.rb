@@ -217,6 +217,19 @@ class Gem::Package
   end
 
   ##
+  # Returns the SHA256 checksum of the gem file for attestation verification
+  #
+  # @return [String] Checksum in format "SHA256:hexdigest"
+
+  def attestation_checksum
+    require "digest"
+    @attestation_checksum ||= begin
+      digest = Digest::SHA256.file(@gem.path).hexdigest
+      "SHA256:#{digest}"
+    end
+  end
+
+  ##
   # Adds a checksum for each entry in the gem to checksums.yaml.gz.
 
   def add_checksums(tar)

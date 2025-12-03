@@ -40,6 +40,7 @@ module Bundler
       @gemfile              = nil
       @gemfiles             = []
       @lockfile             = nil
+      @attestation_providers = []
       add_git_sources
     end
 
@@ -187,7 +188,9 @@ module Bundler
     def to_definition(lockfile, unlock)
       check_primary_source_safety
       lockfile = @lockfile unless @lockfile.nil?
-      Definition.new(lockfile, @dependencies, @sources, unlock, @ruby_version, @optional_groups, @gemfiles)
+      definition = Definition.new(lockfile, @dependencies, @sources, unlock, @ruby_version, @optional_groups, @gemfiles)
+      definition.attestation_providers = @attestation_providers
+      definition
     end
 
     def group(*args, &blk)
@@ -204,6 +207,15 @@ module Bundler
       yield
     ensure
       args.each { @groups.pop }
+    end
+
+    def attestation(provider_name, policy: "not_bad", **options)
+      provider_config = {
+        "name" => provider_name.to_s,
+        "policy" => policy.to_s,
+      }.merge(normalize_hash(options))
+
+      @attestation_providers << provider_config
     end
 
     def install_if(*args)

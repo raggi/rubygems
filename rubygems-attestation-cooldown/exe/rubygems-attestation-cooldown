@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/rubygems_attestation_cooldown"
+
+# Parse command line arguments
+if ARGV.length != 2 || ARGV[0] != "--stdin" || ARGV[1] != "v1"
+  warn "Usage: rubygems-attestation-cooldown --stdin v1"
+  warn ""
+  warn "This binary implements the RubyGems attestation provider protocol v1."
+  warn "It reads checksums from stdin (one per line) and outputs JSON verdicts."
+  exit 1
+end
+
+RubygemsAttestationCooldown::CLI.run

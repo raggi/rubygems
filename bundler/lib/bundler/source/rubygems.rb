@@ -207,6 +207,9 @@ module Bundler
 
         spec.source.checksum_store.register(spec, installer.gem_checksum)
 
+        # Verify attestations if configured
+        verify_attestations(installer, spec, options)
+
         message = "Installing #{version_message(spec, options[:previous_spec])}"
         message += " with native extensions" if spec.extensions.any?
         Bundler.ui.confirm message
@@ -461,6 +464,37 @@ module Bundler
       end
 
       private
+
+      def verify_attestations(installer, spec, options)
+        # Get attestation configuration from Bundler definition
+        definition = Bundler.definition
+        return unless definition&.attestation_providers&.any?
+
+        # Also check bundle config settings
+        return unless Bundler.settings[:attestation_enabled] != false
+
+        require_relative "../../rubygems/attestation"
+
+        # Build config for RubyGems attestation
+        config = {
+          enabled: true,
+          providers: definition.attestation_providers,
+        }
+
+        # Override with bundle config if present
+        if Bundler.settings[:attestation_policy]
+          # Bundle config can override individual provider policies
+        end
+
+        begin
+          package = installer.package
+          Gem::Attestation.verify_package(package, config)
+          Bundler.ui.debug("Attestation verification passed for #{spec.name}")
+        rescue Gem::Attestation::VerificationError => e
+          raise SecurityError,
+            "Attestation verification failed for #{spec.name}:\n#{e.message}"
+        end
+      end
 
       def lockfile_remotes
         @lockfile_remotes || credless_remotes

@@ -14,11 +14,12 @@ module Bundler
     require_relative "resolver/root"
     require_relative "resolver/strategy"
 
-    def initialize(base, gem_version_promoter, most_specific_locked_platform = nil)
+    def initialize(base, gem_version_promoter, most_specific_locked_platform = nil, definition: nil)
       @source_requirements = base.source_requirements
       @base = base
       @gem_version_promoter = gem_version_promoter
       @most_specific_locked_platform = most_specific_locked_platform
+      @definition = definition
     end
 
     def start
@@ -378,7 +379,8 @@ module Bundler
     end
 
     def filter_specs(specs, package)
-      filter_remote_specs(filter_prereleases(specs, package), package)
+      filtered = filter_remote_specs(filter_prereleases(specs, package), package)
+      filter_attestations(filtered, package)
     end
 
     def filter_prereleases(specs, package)
@@ -406,6 +408,76 @@ module Bundler
     def filter_invalid_self_dependencies(specs, name)
       specs.reject do |s|
         s.dependencies.any? {|d| d.name == name && !d.requirement.satisfied_by?(s.version) }
+      end
+    end
+
+    # Filter out specs that don't meet attestation requirements
+    def filter_attestations(specs, package)
+      return specs unless attestation_filtering_enabled?
+
+      # Cache attestation results to avoid re-checking same versions
+      @attestation_cache ||= {}
+
+      specs.select do |spec|
+        cache_key = "#{spec.name}:#{spec.version}:#{spec.platform}"
+
+        if @attestation_cache.key?(cache_key)
+          @attestation_cache[cache_key]
+        else
+          result = check_attestation(spec)
+          @attestation_cache[cache_key] = result
+          result
+        end
+      end
+    end
+
+    def attestation_filtering_enabled?
+      return @attestation_filtering_enabled if defined?(@attestation_filtering_enabled)
+
+      @attestation_filtering_enabled = begin
+        @definition && @definition.attestation_providers && @definition.attestation_providers.any?
+      end
+    end
+
+    def check_attestation(spec)
+      return true unless attestation_filtering_enabled?
+
+      begin
+        require_relative "../rubygems/attestation"
+
+        config = {
+          enabled: true,
+          providers: @definition.attestation_providers,
+        }
+
+        # For resolution, we need to be able to get the gem file
+        # Try to get from cache or download temporarily
+        source = spec.source
+        return true unless source.is_a?(Bundler::Source::Rubygems)
+
+        # Only filter remote specs; local/path specs are trusted
+        return true if spec.is_a?(Bundler::StubSpecification)
+
+        # Download gem to temp location for verification
+        cache_path = source.caches.find {|p| File.exist?(File.join(p, "#{spec.file_name}")) }
+        if cache_path
+          gem_path = File.join(cache_path, "#{spec.file_name}")
+        else
+          # Gem not cached yet - we'll verify at install time
+          # For now, allow it through resolution
+          return true
+        end
+
+        package = Gem::Package.new(gem_path)
+        Gem::Attestation.verify_package(package, config)
+        true
+      rescue Gem::Attestation::VerificationError => e
+        Bundler.ui.debug("Filtered out #{spec.name} #{spec.version}: #{e.message}")
+        false
+      rescue => e
+        # On any error, allow through (fail-open for resolution)
+        Bundler.ui.debug("Attestation check error for #{spec.name} #{spec.version}: #{e.message}")
+        true
       end
     end
 

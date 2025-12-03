@@ -146,7 +146,8 @@ command to remove old versions.
 
     raise error if error
 
-    spec_tuples
+    # Filter by attestation if configured
+    filter_by_attestation(spec_tuples)
   end
 
   def highest_installed_gems # :nodoc:
@@ -314,6 +315,67 @@ command to remove old versions.
   end
 
   private
+
+  def filter_by_attestation(spec_tuples)
+    config = Gem.configuration.attestation
+    return spec_tuples unless config && (config[:enabled] || config["enabled"])
+    return spec_tuples unless config[:providers]&.any? || config["providers"]&.any?
+
+    require_relative "../attestation"
+
+    # Cache for attestation results to avoid re-checking
+    @attestation_cache ||= {}
+
+    spec_tuples.select do |name_tuple, source|
+      cache_key = "#{name_tuple.name}:#{name_tuple.version}:#{name_tuple.platform}"
+
+      if @attestation_cache.key?(cache_key)
+        @attestation_cache[cache_key]
+      else
+        result = check_tuple_attestation(name_tuple, source, config)
+        @attestation_cache[cache_key] = result
+        result
+      end
+    end
+  end
+
+  def check_tuple_attestation(name_tuple, source, config)
+    begin
+      # Try to get gem from cache
+      cache_dir = Gem.dir
+      gem_file_name = name_tuple.file_name
+      gem_path = File.join(cache_dir, "cache", gem_file_name)
+
+      # If not in cache, download it
+      unless File.exist?(gem_path)
+        # Fetch the gem to cache
+        require_relative "../remote_fetcher"
+        fetcher = Gem::RemoteFetcher.fetcher
+
+        begin
+          gem_path = fetcher.download_to_cache(
+            Gem::Dependency.new(name_tuple.name, name_tuple.version)
+          )
+        rescue Gem::RemoteFetcher::FetchError
+          # Can't download, skip attestation check (fail open)
+          return true
+        end
+      end
+
+      # Verify attestation
+      package = Gem::Package.new(gem_path)
+      Gem::Attestation.verify_package(package, config)
+      true
+    rescue Gem::Attestation::VerificationError => e
+      say "Skipping #{name_tuple.full_name}: attestation verification failed" if Gem.configuration.verbose
+      say "  #{e.message}" if Gem.configuration.verbose
+      false
+    rescue => e
+      # On error, allow through (fail-open)
+      say "Warning: attestation check failed for #{name_tuple.full_name}: #{e.message}" if Gem.configuration.verbose
+      true
+    end
+  end
 
   #
   # Oldest version we support downgrading to. This is the version that

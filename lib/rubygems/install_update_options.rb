@@ -183,6 +183,24 @@ module Gem::InstallUpdateOptions
                 "rbconfig.rb for the deployment target platform") do |v, _o|
       Gem.set_target_rbconfig(v)
     end
+
+    add_option(:"Install/Update", "--[no-]attestation",
+                "Enable or disable attestation verification") do |value, options|
+      options[:attestation_enabled] = value
+    end
+
+    add_option(:"Install/Update", "--attestation-policy PROVIDER=POLICY",
+                "Set attestation policy for a provider",
+                "(e.g., cooldown=not_bad)") do |value, options|
+      provider, policy = value.split("=", 2)
+      unless provider && policy
+        raise Gem::OptionParser::InvalidArgument,
+                "attestation policy must be in format PROVIDER=POLICY"
+      end
+
+      options[:attestation_policies] ||= {}
+      options[:attestation_policies][provider] = policy
+    end
   end
 
   ##
